@@ -1,0 +1,996 @@
+<!doctype html>
+<html lang="zh-Hant-HK">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="description" content="用運輸署開放數據，即時搵你附近有空位嘅咪錶泊車位。" />
+    <link rel="icon" href="data:," />
+    <title>附近咪錶空位</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #eef2ee;
+        --surface: #ffffff;
+        --surface-2: #e3ebe3;
+        --ink: #14201a;
+        --ink-2: #4c5d53;
+        --line: #cfdacf;
+        --brand: #0b6e4f;
+        --brand-ink: #ffffff;
+        --brand-soft: #d9efe3;
+        --amber: #b45309;
+        --amber-soft: #fdeeda;
+        --red: #b3261e;
+        --red-soft: #fbe7e5;
+        --grey-soft: #e8ece8;
+        --shadow: 0 1px 2px rgba(20, 32, 26, 0.08), 0 8px 24px rgba(20, 32, 26, 0.07);
+        --radius: 16px;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0d1511;
+          --surface: #16211a;
+          --surface-2: #1d2c22;
+          --ink: #e8f1ea;
+          --ink-2: #a7bcae;
+          --line: #2b3d31;
+          --brand: #2fbf8f;
+          --brand-ink: #06231a;
+          --brand-soft: #123528;
+          --amber: #f0b269;
+          --amber-soft: #3a2a14;
+          --red: #f2a49e;
+          --red-soft: #3d1d1a;
+          --grey-soft: #223028;
+          --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.35);
+        }
+      }
+      * { box-sizing: border-box; }
+      html { -webkit-text-size-adjust: 100%; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: "Noto Sans TC", "PingFang TC", "PingFang HK", "Microsoft JhengHei", sans-serif;
+        line-height: 1.55;
+        padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+      }
+      button, input { font: inherit; }
+      button { cursor: pointer; }
+      .wrap { max-width: 1080px; margin: 0 auto; padding: 20px 16px 40px; }
+
+      /* ---------- hero / status band ---------- */
+      .hero {
+        background: var(--brand);
+        color: var(--brand-ink);
+        border-radius: 22px;
+        padding: 22px 20px 18px;
+        box-shadow: var(--shadow);
+      }
+      @media (prefers-color-scheme: dark) { .hero { background: #0e3d2b; color: #e8f1ea; } }
+      .hero h1 { margin: 0; font-size: clamp(26px, 6vw, 38px); font-weight: 900; letter-spacing: 0.01em; line-height: 1.2; }
+      .hero p.lead { margin: 8px 0 0; font-size: 15px; opacity: 0.92; max-width: 34em; }
+      .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 18px; }
+      .stat {
+        background: rgba(255, 255, 255, 0.14);
+        border: 1px solid rgba(255, 255, 255, 0.22);
+        border-radius: 14px;
+        padding: 10px 12px;
+        min-width: 0;
+      }
+      .stat .num { font-size: clamp(20px, 5vw, 30px); font-weight: 900; line-height: 1.15; font-variant-numeric: tabular-nums; white-space: nowrap; }
+      .stat .lbl { font-size: 12.5px; opacity: 0.9; margin-top: 2px; }
+      .hero .updated { margin-top: 14px; font-size: 13px; opacity: 0.92; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
+      .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #7be3b0; margin-right: 6px; vertical-align: 1px; }
+      .dot.stale { background: #f0b269; }
+
+      /* ---------- controls ---------- */
+      .panel {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        box-shadow: var(--shadow);
+        padding: 16px;
+        margin-top: 16px;
+      }
+      .loc-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+      .loc-status { flex: 1 1 220px; min-width: 0; }
+      .loc-status .main { font-weight: 700; font-size: 16px; }
+      .loc-status .sub { color: var(--ink-2); font-size: 13.5px; margin-top: 2px; }
+      .btn {
+        min-height: 44px;
+        padding: 10px 18px;
+        border-radius: 999px;
+        border: 1px solid var(--line);
+        background: var(--surface);
+        color: var(--ink);
+        font-weight: 700;
+        font-size: 15px;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        text-decoration: none;
+        justify-content: center;
+      }
+      .btn.primary { background: var(--brand); border-color: var(--brand); color: var(--brand-ink); }
+      .btn:active { transform: translateY(1px); }
+      .btn[disabled] { opacity: 0.55; cursor: default; }
+      .btn svg { flex: none; }
+
+      .seg { display: flex; background: var(--surface-2); border-radius: 999px; padding: 4px; margin-top: 14px; }
+      .seg button {
+        flex: 1;
+        min-height: 44px;
+        border: 0;
+        border-radius: 999px;
+        background: transparent;
+        color: var(--ink-2);
+        font-weight: 700;
+        font-size: 15.5px;
+      }
+      .seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+
+      .search { margin-top: 14px; position: relative; }
+      .search label { display: block; font-weight: 700; font-size: 14px; margin-bottom: 6px; }
+      .search input {
+        width: 100%;
+        min-height: 48px;
+        border: 1.5px solid var(--line);
+        border-radius: 12px;
+        padding: 10px 14px;
+        background: var(--surface);
+        color: var(--ink);
+        font-size: 16px;
+      }
+      .search input:focus { outline: 2px solid var(--brand); outline-offset: 1px; border-color: var(--brand); }
+      .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+      .chip {
+        min-height: 40px;
+        padding: 7px 16px;
+        border-radius: 999px;
+        border: 1px solid var(--line);
+        background: var(--surface);
+        color: var(--ink);
+        font-size: 14.5px;
+        font-weight: 500;
+      }
+      .results { margin-top: 10px; display: grid; gap: 8px; }
+      .result {
+        text-align: left;
+        width: 100%;
+        min-height: 52px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: var(--surface);
+        color: var(--ink);
+        padding: 10px 14px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+      }
+      .result .r-main { font-weight: 700; }
+      .result .r-sub { color: var(--ink-2); font-size: 13px; }
+      .result .r-vac { flex: none; font-weight: 900; color: var(--brand); font-variant-numeric: tabular-nums; }
+      .result .r-vac.none { color: var(--ink-2); font-weight: 500; font-size: 13.5px; }
+
+      .banner {
+        margin-top: 16px;
+        border-radius: var(--radius);
+        padding: 13px 16px;
+        font-size: 14.5px;
+        display: none;
+      }
+      .banner.show { display: block; }
+      .banner.warn { background: var(--amber-soft); color: var(--amber); border: 1px solid currentColor; }
+      .banner.err { background: var(--red-soft); color: var(--red); border: 1px solid currentColor; }
+
+      /* ---------- list ---------- */
+      h2.section { font-size: 20px; font-weight: 900; margin: 26px 0 4px; }
+      .section-sub { color: var(--ink-2); font-size: 14px; margin: 0 0 14px; }
+      .cards { display: grid; gap: 12px; }
+      @media (min-width: 760px) { .cards { grid-template-columns: 1fr 1fr; } }
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        box-shadow: var(--shadow);
+        padding: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .card-top { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+      .street { font-size: 19px; font-weight: 900; line-height: 1.3; }
+      .section-name { color: var(--ink-2); font-size: 14px; margin-top: 1px; }
+      .vac-badge {
+        flex: none;
+        text-align: center;
+        background: var(--brand-soft);
+        color: var(--brand);
+        border-radius: 14px;
+        padding: 6px 14px 7px;
+        min-width: 76px;
+      }
+      .vac-badge .n { font-size: 28px; font-weight: 900; line-height: 1.1; font-variant-numeric: tabular-nums; }
+      .vac-badge .t { font-size: 12px; font-weight: 700; }
+      .vac-badge.nodata { background: var(--grey-soft); color: var(--ink-2); }
+      .vac-badge.nodata .n { font-size: 16px; padding: 6px 0; }
+      .meta { display: flex; flex-wrap: wrap; gap: 6px 8px; font-size: 13.5px; }
+      .pill {
+        background: var(--surface-2);
+        border-radius: 999px;
+        padding: 4px 11px;
+        font-variant-numeric: tabular-nums;
+      }
+      .pill.dist { font-weight: 900; }
+      .pill.dist.near { background: var(--brand-soft); color: var(--brand); }
+      .pill.dist.mid { background: var(--amber-soft); color: var(--amber); }
+      .hours { color: var(--ink-2); font-size: 13.5px; }
+      .counts { color: var(--ink-2); font-size: 13px; }
+      .card .btn { margin-top: auto; width: 100%; min-height: 48px; font-size: 16px; }
+      .empty {
+        background: var(--surface);
+        border: 1.5px dashed var(--line);
+        border-radius: var(--radius);
+        padding: 26px 18px;
+        text-align: center;
+        color: var(--ink-2);
+        font-size: 15px;
+      }
+      .empty strong { color: var(--ink); display: block; font-size: 17px; margin-bottom: 6px; }
+      .spinner {
+        width: 34px; height: 34px; margin: 6px auto 12px;
+        border-radius: 50%;
+        border: 4px solid var(--surface-2);
+        border-top-color: var(--brand);
+        animation: spin 0.9s linear infinite;
+      }
+      @keyframes spin { to { transform: rotate(360deg); } }
+      @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+
+      footer {
+        margin-top: 34px;
+        border-top: 1px solid var(--line);
+        padding-top: 18px;
+        color: var(--ink-2);
+        font-size: 13.5px;
+        display: grid;
+        gap: 10px;
+      }
+      footer .safety { color: var(--ink); font-weight: 700; font-size: 14.5px; }
+      footer a { color: var(--brand); }
+    </style>
+  </head>
+  <body>
+    <main class="wrap">
+      <section class="hero">
+        <h1>附近邊度有咪錶空位？</h1>
+        <p class="lead">開頁即刻用你嘅位置，搵最近有空位嘅咪錶泊車位，按距離由近至遠排好。</p>
+        <div class="stats" aria-live="polite">
+          <div class="stat"><div class="num" id="stat-nearest">—</div><div class="lbl" id="stat-nearest-lbl">最近空位距離</div></div>
+          <div class="stat"><div class="num" id="stat-500">—</div><div class="lbl" id="stat-500-lbl">500 米內空位</div></div>
+          <div class="stat"><div class="num" id="stat-1000">—</div><div class="lbl" id="stat-1000-lbl">1 公里內空位</div></div>
+        </div>
+        <div class="updated">
+          <span><span class="dot" id="live-dot"></span><span id="updated-text">載入緊運輸署實時數據…</span></span>
+          <span id="countdown-text"></span>
+        </div>
+      </section>
+
+      <section class="panel" aria-label="位置同篩選">
+        <div class="loc-row">
+          <div class="loc-status">
+            <div class="main" id="loc-main">等緊定位…</div>
+            <div class="sub" id="loc-sub">瀏覽器會問你攞定位權限，用嚟計你同每個咪錶位嘅距離。位置只會留喺你部機，唔會傳送或者儲存。</div>
+          </div>
+          <button class="btn primary" id="btn-locate" type="button">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.4" fill="currentColor" stroke="none"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+            用我嘅位置
+          </button>
+          <button class="btn" id="btn-refresh" type="button">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+            更新空位
+          </button>
+        </div>
+
+        <div class="seg" role="group" aria-label="車輛類別">
+          <button type="button" data-vehicle="A" aria-pressed="true">私家車</button>
+          <button type="button" data-vehicle="G" aria-pressed="false">貨車</button>
+          <button type="button" data-vehicle="C" aria-pressed="false">旅遊巴</button>
+        </div>
+
+        <div class="search">
+          <label for="search-input">或者搜尋街道／地區（例如預先睇目的地附近）</label>
+          <input id="search-input" type="search" placeholder="輸入街道名、地區，例如：沙田、彌敦道、銅鑼灣" autocomplete="off" />
+          <div class="chips" id="quick-chips"></div>
+          <div class="results" id="search-results"></div>
+        </div>
+      </section>
+
+      <div class="banner warn" id="banner" role="status"></div>
+
+      <h2 class="section" id="list-title">最近有空位嘅咪錶</h2>
+      <p class="section-sub" id="list-sub">按直線距離由近至遠排列；距離係去到嗰段路最近嗰個空位。</p>
+      <div id="vacant-list"></div>
+
+      <div id="nodata-block" hidden>
+        <h2 class="section">附近無實時數據嘅咪錶</h2>
+        <p class="section-sub">以下泊車位未有感應器數據，唔知有冇位，唔會當作空位顯示——去到可能有、可能冇。</p>
+        <div id="nodata-list"></div>
+      </div>
+
+      <footer>
+        <p class="safety">駕駛期間請勿操作手機。顯示有位嘅泊車位，去到之前都可能已經畀人泊咗，請以現場情況同標誌為準。</p>
+        <p>你嘅位置只會喺你部機嘅瀏覽器入面用嚟計距離，唔會傳送去任何伺服器，亦唔會儲存。呢頁只會直接向政府開放數據平台攞咪錶資料。</p>
+        <p>
+          資料來源：運輸署／<a href="https://data.gov.hk/tc-data/dataset/hk-td-msd_1-metered-parking-spaces-data" target="_blank" rel="noopener">DATA.GOV.HK「咪錶泊車位的分佈情況及已裝設新咪錶的泊車位的使用情況」</a>。
+          實時使用情況約每分鐘更新；泊車位分佈資料<span id="spaces-date"></span>。收費同收費時段以現場咪錶同標誌為準。
+        </p>
+      </footer>
+    </main>
+
+    <script>
+      "use strict";
+
+      var SPACES_URL = "https://resource.data.one.gov.hk/td/psiparkingspaces/spaceinfo/parkingspaces.csv";
+      var OCCUPANCY_URL = "https://resource.data.one.gov.hk/td/psiparkingspaces/occupancystatus/occupancystatus.csv";
+      var REFRESH_MS = 60000;
+
+      // Operating-period codes from the TD data specification, in Cantonese.
+      var OPERATING_PERIODS = {
+        A: "星期一至六（星期日及公眾假期除外）08:00–午夜",
+        "3A": "星期一至六（星期日及公眾假期除外）08:00–午夜",
+        B: "星期一至六（星期日及公眾假期除外）08:00–20:00",
+        "3B": "星期一至六（星期日及公眾假期除外）08:00–20:00",
+        D: "星期一至六 08:00–午夜；星期日及公眾假期 10:00–22:00",
+        "3D": "星期一至六 08:00–午夜；星期日及公眾假期 10:00–22:00",
+        E: "每日 07:00–20:00",
+        "3E": "每日 07:00–20:00",
+        F: "每日 08:00–21:00",
+        "3F": "每日 08:00–21:00",
+        G: "每日 07:00–19:00",
+        "3G": "每日 07:00–19:00",
+        H: "每日 08:00–20:00",
+        "3H": "每日 08:00–20:00",
+        J: "每日 08:00–午夜",
+        "4J": "每日 08:00–午夜",
+        "7J": "每日 08:00–午夜",
+        N: "每日 19:00–午夜",
+        "4N": "每日 19:00–午夜",
+        P: "星期一至六 08:00–20:00（星期日不准泊車）",
+        "4P": "星期一至六 08:00–20:00（星期日不准泊車）",
+        Q: "星期一至六 08:00–20:00；星期日及公眾假期 10:00–22:00",
+        "4Q": "星期一至六 08:00–20:00；星期日及公眾假期 10:00–22:00",
+        S: "星期一至五 17:00–午夜（08:00–17:00 不准泊車）；星期六 08:00–午夜；星期日及公眾假期 10:00–22:00",
+        "4S": "星期一至五 17:00–午夜（08:00–17:00 不准泊車）；星期六 08:00–午夜；星期日及公眾假期 10:00–22:00",
+        T: "星期一至五 17:30–午夜；星期六 08:00–午夜；星期日及公眾假期 10:00–22:00",
+        "5T": "星期一至五 17:30–午夜；星期六 08:00–午夜；星期日及公眾假期 10:00–22:00"
+      };
+
+      var state = {
+        spaces: null,          // array of space objects
+        spacesFileDate: "",
+        spacesFetchedAt: 0,
+        occupancy: null,       // Map ParkingSpaceId -> {meterStatus, status, changed}
+        occupancyFetchedAt: 0,
+        vehicle: "A",
+        centre: null,          // {lat, lng}
+        centreLabel: "",
+        mode: "none",          // "geo" | "manual" | "none"
+        geoFix: null,          // last GPS fix {lat, lng, accuracy}
+        geoError: "",
+        loading: true,
+        loadError: "",
+        staleMsg: "",
+        refreshing: false,
+        nextRefreshAt: 0
+      };
+
+      var els = {};
+      ["stat-nearest", "stat-500", "stat-1000", "stat-nearest-lbl", "stat-500-lbl", "stat-1000-lbl",
+       "live-dot", "updated-text", "countdown-text", "loc-main", "loc-sub", "btn-locate", "btn-refresh",
+       "search-input", "search-results", "quick-chips", "banner", "list-title", "list-sub",
+       "vacant-list", "nodata-block", "nodata-list", "spaces-date"].forEach(function (id) {
+        els[id] = document.getElementById(id);
+      });
+
+      function esc(s) {
+        return String(s == null ? "" : s)
+          .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+      }
+
+      /* ---------------- data loading ---------------- */
+
+      function parseCsvLine(line) {
+        var out = [], cur = "", inQuotes = false;
+        for (var i = 0; i < line.length; i++) {
+          var ch = line[i];
+          if (inQuotes) {
+            if (ch === '"') {
+              if (line[i + 1] === '"') { cur += '"'; i++; } else { inQuotes = false; }
+            } else { cur += ch; }
+          } else if (ch === '"') { inQuotes = true; }
+          else if (ch === ",") { out.push(cur); cur = ""; }
+          else { cur += ch; }
+        }
+        out.push(cur);
+        return out;
+      }
+
+      function fetchText(url) {
+        var ctrl = ("AbortController" in window) ? new AbortController() : null;
+        var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 25000) : null;
+        return fetch(url, ctrl ? { signal: ctrl.signal } : {})
+          .then(function (res) {
+            if (timer) clearTimeout(timer);
+            if (!res.ok) throw new Error("HTTP " + res.status);
+            return res.text();
+          })
+          .catch(function (err) {
+            if (timer) clearTimeout(timer);
+            throw err;
+          });
+      }
+
+      function parseSpaces(text) {
+        var lines = text.replace(/^\uFEFF/, "").split(/\r?\n/);
+        var fileDate = (lines[0] || "").trim();
+        var headerIdx = -1;
+        for (var i = 0; i < Math.min(lines.length, 10); i++) {
+          if (lines[i].indexOf("PoleId,") === 0) { headerIdx = i; break; }
+        }
+        if (headerIdx < 0) throw new Error("space info header not found");
+        var header = parseCsvLine(lines[headerIdx]);
+        function col(name) { return header.indexOf(name); }
+        var c = {
+          pole: col("PoleId"), id: col("ParkingSpaceId"),
+          district: col("District_tc"), subDistrict: col("SubDistrict_tc"),
+          street: col("Street_tc"), streetEn: col("Street"),
+          section: col("SectionOfStreet_tc"),
+          lat: col("Latitude"), lng: col("Longitude"),
+          vehicle: col("VehicleType"), lpp: col("LPP"),
+          op: col("OperatingPeriod"), timeUnit: col("TimeUnit"), paymentUnit: col("PaymentUnit")
+        };
+        var spaces = [];
+        for (var r = headerIdx + 1; r < lines.length; r++) {
+          var line = lines[r];
+          if (!line) continue;
+          var f = parseCsvLine(line);
+          var pole = Number(f[c.pole]);
+          // Per the TD data spec, IDs over 90000 are internal-testing meters.
+          if (!isFinite(pole) || pole > 90000) continue;
+          var lat = Number(f[c.lat]), lng = Number(f[c.lng]);
+          if (!isFinite(lat) || !isFinite(lng) || lat === 0 || lng === 0) continue;
+          var street = (f[c.street] || "").trim();
+          if (!street) continue;
+          spaces.push({
+            id: (f[c.id] || "").trim(),
+            district: (f[c.district] || "").trim(),
+            subDistrict: (f[c.subDistrict] || "").trim(),
+            street: street,
+            streetEn: (f[c.streetEn] || "").trim(),
+            section: (f[c.section] || "").trim(),
+            lat: lat, lng: lng,
+            vehicle: (f[c.vehicle] || "").trim().toUpperCase(),
+            lpp: Number(f[c.lpp]) || 0,
+            operatingPeriod: (f[c.op] || "").trim(),
+            timeUnit: Number(f[c.timeUnit]) || 0,
+            paymentUnit: Number(f[c.paymentUnit]) || 0
+          });
+        }
+        if (!spaces.length) throw new Error("space info empty");
+        return { spaces: spaces, fileDate: fileDate };
+      }
+
+      function parseOccupancy(text) {
+        var lines = text.replace(/^\uFEFF/, "").split(/\r?\n/);
+        var byId = new Map();
+        for (var i = 1; i < lines.length; i++) {
+          var line = lines[i];
+          if (!line) continue;
+          var f = parseCsvLine(line);
+          var id = (f[0] || "").trim();
+          if (!id) continue;
+          byId.set(id, {
+            meterStatus: (f[1] || "").trim(),
+            status: (f[2] || "").trim(),
+            changed: (f[3] || "").trim()
+          });
+        }
+        if (!byId.size) throw new Error("occupancy empty");
+        return byId;
+      }
+
+      function loadSpaces(force) {
+        var fresh = state.spaces && (Date.now() - state.spacesFetchedAt < 6 * 60 * 60 * 1000);
+        if (fresh && !force) return Promise.resolve(false);
+        return fetchText(SPACES_URL).then(function (text) {
+          var parsed = parseSpaces(text);
+          state.spaces = parsed.spaces;
+          state.spacesFileDate = parsed.fileDate;
+          state.spacesFetchedAt = Date.now();
+          return true;
+        });
+      }
+
+      function loadOccupancy() {
+        return fetchText(OCCUPANCY_URL).then(function (text) {
+          state.occupancy = parseOccupancy(text);
+          state.occupancyFetchedAt = Date.now();
+          return true;
+        });
+      }
+
+      function refresh(forceSpaces) {
+        if (state.refreshing) return;
+        state.refreshing = true;
+        els["btn-refresh"].disabled = true;
+        var spacesErr = null, occErr = null;
+        loadSpaces(forceSpaces)
+          .catch(function (e) { spacesErr = e; })
+          .then(function () { return loadOccupancy().catch(function (e) { occErr = e; }); })
+          .then(function () {
+            state.refreshing = false;
+            els["btn-refresh"].disabled = false;
+            state.loading = false;
+            state.nextRefreshAt = Date.now() + REFRESH_MS;
+            if (!state.spaces) {
+              state.loadError = "攞唔到運輸署咪錶資料，請檢查網絡後撳「更新空位」再試。";
+              state.staleMsg = "";
+            } else {
+              state.loadError = "";
+              if (occErr && !state.occupancy) {
+                state.staleMsg = "實時佔用資料暫時攞唔到，以下泊車位全部當作「無實時數據」，唔會顯示為有位。";
+              } else if (occErr) {
+                state.staleMsg = "實時資料更新失敗，顯示緊上一次成功攞到嘅空位資料，請留意時間。";
+              } else if (spacesErr) {
+                state.staleMsg = "泊車位分佈資料更新失敗，顯示緊上一次成功攞到嘅資料。";
+              } else {
+                state.staleMsg = "";
+              }
+            }
+            render();
+            renderSearch();
+          });
+      }
+
+      /* ---------------- grouping ---------------- */
+
+      function haversineM(lat1, lng1, lat2, lng2) {
+        var R = 6371000;
+        var dLat = (lat2 - lat1) * Math.PI / 180;
+        var dLng = (lng2 - lng1) * Math.PI / 180;
+        var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+          Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+          Math.sin(dLng / 2) * Math.sin(dLng / 2);
+        return 2 * R * Math.asin(Math.sqrt(a));
+      }
+
+      function groupSpaces(centre, filter) {
+        var groups = new Map();
+        var spaces = state.spaces || [];
+        for (var i = 0; i < spaces.length; i++) {
+          var s = spaces[i];
+          if (s.vehicle !== state.vehicle) continue;
+          if (filter && !filter(s)) continue;
+          var key = [s.street, s.section, s.district, s.lpp, s.operatingPeriod, s.timeUnit, s.paymentUnit].join("|");
+          var g = groups.get(key);
+          if (!g) {
+            g = {
+              key: key, street: s.street, section: s.section,
+              district: s.district, subDistrict: s.subDistrict,
+              vacant: 0, occupied: 0, notForUse: 0, noData: 0, total: 0,
+              lpp: s.lpp, operatingPeriod: s.operatingPeriod,
+              timeUnit: s.timeUnit, paymentUnit: s.paymentUnit,
+              nearestVacant: null, nearest: null, latSum: 0, lngSum: 0
+            };
+            groups.set(key, g);
+          }
+          g.total++;
+          g.latSum += s.lat; g.lngSum += s.lng;
+          var d = centre ? haversineM(centre.lat, centre.lng, s.lat, s.lng) : 0;
+          if (!g.nearest || d < g.nearest.distanceM) {
+            g.nearest = { id: s.id, lat: s.lat, lng: s.lng, distanceM: d };
+          }
+          var occ = state.occupancy ? state.occupancy.get(s.id) : undefined;
+          if (!occ) { g.noData++; }
+          else if (occ.meterStatus === "NU") { g.notForUse++; }
+          else if (occ.status === "V") {
+            g.vacant++;
+            if (!g.nearestVacant || d < g.nearestVacant.distanceM) {
+              g.nearestVacant = { id: s.id, lat: s.lat, lng: s.lng, distanceM: d, changed: occ.changed };
+            }
+          } else { g.occupied++; }
+        }
+        return Array.from(groups.values());
+      }
+
+      /* ---------------- formatting ---------------- */
+
+      function fmtDist(m) {
+        if (m == null || !isFinite(m)) return "—";
+        if (m < 1000) return Math.round(m) + " 米";
+        return (m / 1000).toFixed(1) + " 公里";
+      }
+      function fmtFee(g) {
+        if (!g.timeUnit || !g.paymentUnit) return "收費以現場為準";
+        return "每 " + g.timeUnit + " 分鐘 $" + g.paymentUnit.toFixed(2);
+      }
+      function fmtLpp(min) {
+        if (!min) return "最長停泊以現場為準";
+        if (min >= 60 && min % 60 === 0) return "最長停泊 " + (min / 60) + " 小時";
+        return "最長停泊 " + min + " 分鐘";
+      }
+      function operatingText(code) {
+        return OPERATING_PERIODS[code] || ("收費時段代號 " + code + "（請以現場標誌為準）");
+      }
+      function fmtClock(ts) {
+        var d = new Date(ts);
+        function p(n) { return (n < 10 ? "0" : "") + n; }
+        return p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds());
+      }
+      // OccupancyDateChanged looks like "12/14/2026 07:02:41 PM" (HK time).
+      function fmtChanged(s) {
+        var m = /(\d{1,2}):(\d{2}):\d{2}\s*(AM|PM)/i.exec(s || "");
+        if (!m) return "";
+        var h = Number(m[1]) % 12;
+        if (/PM/i.test(m[3])) h += 12;
+        return (h < 10 ? "0" : "") + h + ":" + m[2];
+      }
+      function navUrl(lat, lng) {
+        return "https://www.google.com/maps/dir/?api=1&destination=" +
+          encodeURIComponent(lat + "," + lng) + "&travelmode=driving";
+      }
+
+      /* ---------------- rendering ---------------- */
+
+      function cardHtml(g, kind) {
+        var target = (kind === "vacant" && g.nearestVacant) ? g.nearestVacant : g.nearest;
+        var distCls = target.distanceM <= 500 ? "near" : (target.distanceM <= 1000 ? "mid" : "");
+        var badge = kind === "vacant"
+          ? '<div class="vac-badge"><div class="n">' + g.vacant + '</div><div class="t">個空位</div></div>'
+          : '<div class="vac-badge nodata"><div class="n">無實時<br>數據</div></div>';
+        var place = [g.subDistrict, g.district].filter(Boolean).join(" · ");
+        var counts = "全段共 " + g.total + " 個位";
+        if (g.occupied) counts += " · 已佔用 " + g.occupied + " 個";
+        if (g.noData && kind === "vacant") counts += " · 無實時數據 " + g.noData + " 個";
+        if (g.notForUse) counts += " · 停用 " + g.notForUse + " 個";
+        var since = (kind === "vacant" && g.nearestVacant) ? fmtChanged(g.nearestVacant.changed) : "";
+        return '<article class="card">' +
+          '<div class="card-top"><div>' +
+            '<div class="street">' + esc(g.street) + "</div>" +
+            (g.section ? '<div class="section-name">' + esc(g.section) + "</div>" : "") +
+            (place ? '<div class="section-name">' + esc(place) + "</div>" : "") +
+          "</div>" + badge + "</div>" +
+          '<div class="meta">' +
+            '<span class="pill dist ' + distCls + '">距離 ' + fmtDist(target.distanceM) + "</span>" +
+            '<span class="pill">' + esc(fmtFee(g)) + "</span>" +
+            '<span class="pill">' + esc(fmtLpp(g.lpp)) + "</span>" +
+            (since ? '<span class="pill">最近空位自 ' + since + " 起空置</span>" : "") +
+          "</div>" +
+          '<div class="hours">收費時段：' + esc(operatingText(g.operatingPeriod)) + "</div>" +
+          '<div class="counts">' + esc(counts) + "</div>" +
+          '<a class="btn primary" href="' + navUrl(target.lat, target.lng) + '" target="_blank" rel="noopener">' +
+            '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.7 11.3l-9-9a1 1 0 0 0-1.4 0l-9 9a1 1 0 0 0 0 1.4l9 9a1 1 0 0 0 1.4 0l9-9a1 1 0 0 0 0-1.4zM14 14.5V12h-4v3H7.5v-4.5h3V8l4.5 3.25z" transform="rotate(45 12 12)"/></svg>' +
+            "導航去呢度</a>" +
+        "</article>";
+      }
+
+      function render() {
+        // banner
+        var banner = els["banner"];
+        if (state.loadError) {
+          banner.className = "banner err show";
+          banner.textContent = state.loadError;
+        } else if (state.staleMsg) {
+          banner.className = "banner warn show";
+          banner.textContent = state.staleMsg;
+        } else {
+          banner.className = "banner";
+          banner.textContent = "";
+        }
+
+        // updated line
+        var dot = els["live-dot"];
+        if (state.occupancyFetchedAt) {
+          els["updated-text"].textContent = "實時空位最後更新：" + fmtClock(state.occupancyFetchedAt);
+          dot.className = "dot" + (state.staleMsg ? " stale" : "");
+        } else if (state.loading) {
+          els["updated-text"].textContent = "載入緊運輸署實時數據…";
+        } else {
+          els["updated-text"].textContent = "未攞到實時空位數據";
+          dot.className = "dot stale";
+        }
+        els["spaces-date"].textContent = state.spacesFileDate
+          ? "（檔案日期 " + state.spacesFileDate + "）" : "";
+
+        // location status
+        if (state.mode === "geo" && state.centre) {
+          els["loc-main"].textContent = "以你嘅位置為中心";
+          els["loc-sub"].textContent = "移動嗰陣會自動更新位置同距離" +
+            (state.geoFix && state.geoFix.accuracy ? "（定位準確度約 ±" + Math.round(state.geoFix.accuracy) + " 米）" : "") +
+            "。位置只留喺你部機，唔會傳送或者儲存。";
+        } else if (state.mode === "manual" && state.centre) {
+          els["loc-main"].textContent = "以「" + state.centreLabel + "」為中心";
+          els["loc-sub"].textContent = "距離係由呢個地點計起。想改用自己位置，撳「用我嘅位置」。";
+        } else if (state.geoError) {
+          els["loc-main"].textContent = "未攞到你嘅位置";
+          els["loc-sub"].textContent = state.geoError + " 你可以喺下面搜尋街道／地區，一樣睇到嗰度附近嘅空位。";
+        } else {
+          els["loc-main"].textContent = "等緊定位…";
+          els["loc-sub"].textContent = "瀏覽器會問你攞定位權限，用嚟計你同每個咪錶位嘅距離。位置只會留喺你部機，唔會傳送或者儲存。";
+        }
+
+        var listEl = els["vacant-list"];
+        var nodataBlock = els["nodata-block"];
+
+        if (state.loading && !state.spaces) {
+          listEl.innerHTML = '<div class="empty"><div class="spinner"></div><strong>載入緊全港咪錶資料…</strong>第一次載入要攞兩份政府數據檔案，稍等幾秒。</div>';
+          nodataBlock.hidden = true;
+          return;
+        }
+        if (!state.spaces) {
+          listEl.innerHTML = '<div class="empty"><strong>攞唔到咪錶資料</strong>請檢查網絡連線，然後撳上面「更新空位」再試。</div>';
+          nodataBlock.hidden = true;
+          setStats(null);
+          return;
+        }
+        if (!state.centre) {
+          // No centre yet: show territory-wide vacant total + prompt.
+          var totalVacant = 0;
+          if (state.occupancy) {
+            for (var i = 0; i < state.spaces.length; i++) {
+              var s = state.spaces[i];
+              if (s.vehicle !== state.vehicle) continue;
+              var o = state.occupancy.get(s.id);
+              if (o && o.meterStatus !== "NU" && o.status === "V") totalVacant++;
+            }
+          }
+          els["stat-nearest"].textContent = state.occupancy ? String(totalVacant) : "—";
+          els["stat-nearest-lbl"].textContent = "全港現有空位";
+          els["stat-500"].textContent = "—";
+          els["stat-500-lbl"].textContent = "500 米內空位";
+          els["stat-1000"].textContent = "—";
+          els["stat-1000-lbl"].textContent = "1 公里內空位";
+          els["list-title"].textContent = "最近有空位嘅咪錶";
+          els["list-sub"].textContent = "畀定位權限，或者搜尋街道／地區，就會按距離列出附近空位。";
+          listEl.innerHTML = '<div class="empty"><strong>仲未有你嘅位置</strong>' +
+            (state.geoError
+              ? "定位未成功——你可以喺上面搜尋街道／地區，或者撳「用我嘅位置」再試一次（記得喺瀏覽器設定容許定位）。"
+              : "等緊瀏覽器定位；如果彈出權限詢問，請揀「允許」。唔想定位嘅話，可以喺上面搜尋街道／地區。") +
+            "</div>";
+          nodataBlock.hidden = true;
+          return;
+        }
+
+        var groups = groupSpaces(state.centre, null);
+        var vacantGroups = groups
+          .filter(function (g) { return g.vacant > 0 && g.nearestVacant; })
+          .sort(function (a, b) { return a.nearestVacant.distanceM - b.nearestVacant.distanceM; });
+        var noDataGroups = groups
+          .filter(function (g) { return g.vacant === 0 && g.noData > 0 && g.nearest && g.nearest.distanceM <= 3000; })
+          .sort(function (a, b) { return a.nearest.distanceM - b.nearest.distanceM; })
+          .slice(0, 8);
+
+        // summary counts (per-space, not per-group)
+        var within500 = 0, within1000 = 0;
+        if (state.occupancy) {
+          for (var j = 0; j < state.spaces.length; j++) {
+            var sp = state.spaces[j];
+            if (sp.vehicle !== state.vehicle) continue;
+            var oc = state.occupancy.get(sp.id);
+            if (!oc || oc.meterStatus === "NU" || oc.status !== "V") continue;
+            var d = haversineM(state.centre.lat, state.centre.lng, sp.lat, sp.lng);
+            if (d <= 500) within500++;
+            if (d <= 1000) within1000++;
+          }
+        }
+        els["stat-nearest"].textContent = vacantGroups.length ? fmtDist(vacantGroups[0].nearestVacant.distanceM) : "冇";
+        els["stat-nearest-lbl"].textContent = "最近空位距離";
+        els["stat-500"].textContent = String(within500);
+        els["stat-500-lbl"].textContent = "500 米內空位";
+        els["stat-1000"].textContent = String(within1000);
+        els["stat-1000-lbl"].textContent = "1 公里內空位";
+
+        els["list-title"].textContent = "最近有空位嘅咪錶";
+        els["list-sub"].textContent = "按直線距離由近至遠排列；距離係去到嗰段路最近嗰個空位。" +
+          (vacantGroups.length > 30 ? "顯示最近 30 段街道。" : "");
+
+        if (!vacantGroups.length) {
+          listEl.innerHTML = '<div class="empty"><strong>暫時搵唔到顯示有位嘅咪錶</strong>' +
+            (state.occupancy
+              ? "呢種車輛類別而家全港都冇感應器顯示空置嘅位，或者實時數據未更新。稍後撳「更新空位」再睇。"
+              : "實時佔用數據未攞到，所以唔會顯示任何空位——下面「無實時數據」嘅位可能有位，但唔肯定。") +
+            "</div>";
+        } else {
+          var farNote = "";
+          if (vacantGroups[0].nearestVacant.distanceM > 3000) {
+            farNote = '<div class="empty" style="margin-bottom:12px"><strong>你附近 3 公里內暫時冇顯示有位嘅咪錶</strong>以下係全港最近嘅空位，距離比較遠。</div>';
+          }
+          listEl.innerHTML = farNote + '<div class="cards">' +
+            vacantGroups.slice(0, 30).map(function (g) { return cardHtml(g, "vacant"); }).join("") +
+            "</div>";
+        }
+
+        if (noDataGroups.length) {
+          nodataBlock.hidden = false;
+          els["nodata-list"].innerHTML = '<div class="cards">' +
+            noDataGroups.map(function (g) { return cardHtml(g, "nodata"); }).join("") + "</div>";
+        } else {
+          nodataBlock.hidden = true;
+        }
+      }
+
+      function setStats() {
+        els["stat-nearest"].textContent = "—";
+        els["stat-500"].textContent = "—";
+        els["stat-1000"].textContent = "—";
+      }
+
+      /* ---------------- search ---------------- */
+
+      var QUICK = ["沙田", "旺角", "銅鑼灣", "尖沙咀", "荃灣", "元朗", "觀塘", "大埔"];
+      els["quick-chips"].innerHTML = QUICK.map(function (q) {
+        return '<button type="button" class="chip" data-q="' + esc(q) + '">' + esc(q) + "</button>";
+      }).join("");
+      els["quick-chips"].addEventListener("click", function (e) {
+        var btn = e.target.closest("[data-q]");
+        if (!btn) return;
+        els["search-input"].value = btn.getAttribute("data-q");
+        renderSearch();
+      });
+
+      function renderSearch() {
+        var box = els["search-results"];
+        var q = els["search-input"].value.trim();
+        if (!q || !state.spaces) { box.innerHTML = ""; return; }
+        var ql = q.toLowerCase();
+        var groups = groupSpaces(null, function (s) {
+          return s.street.indexOf(q) >= 0 || s.section.indexOf(q) >= 0 ||
+            s.district.indexOf(q) >= 0 || s.subDistrict.indexOf(q) >= 0 ||
+            s.streetEn.toLowerCase().indexOf(ql) >= 0;
+        });
+        groups.sort(function (a, b) { return b.vacant - a.vacant || b.total - a.total; });
+        var top = groups.slice(0, 12);
+        if (!top.length) {
+          box.innerHTML = '<div class="empty" style="padding:16px">搵唔到「' + esc(q) + '」嘅咪錶街道，試下打地區名或者街道名嘅一部分。</div>';
+          return;
+        }
+        box.innerHTML = top.map(function (g, i) {
+          var place = [g.section, g.subDistrict, g.district].filter(Boolean).join(" · ");
+          var vac = g.vacant > 0
+            ? '<span class="r-vac">' + g.vacant + " 個空位</span>"
+            : (g.noData > 0 && g.occupied === 0
+                ? '<span class="r-vac none">無實時數據</span>'
+                : '<span class="r-vac none">暫時冇空位</span>');
+          return '<button type="button" class="result" data-idx="' + i + '">' +
+            '<span><span class="r-main">' + esc(g.street) + '</span><br><span class="r-sub">' + esc(place) +
+            " · 共 " + g.total + ' 個位</span></span>' + vac + "</button>";
+        }).join("");
+        box.querySelectorAll(".result").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            var g = top[Number(btn.getAttribute("data-idx"))];
+            state.centre = { lat: g.latSum / g.total, lng: g.lngSum / g.total };
+            state.centreLabel = g.street + (g.section ? "（" + g.section + "）" : "");
+            state.mode = "manual";
+            box.innerHTML = "";
+            els["search-input"].value = "";
+            render();
+            document.getElementById("list-title").scrollIntoView({ behavior: "smooth", block: "start" });
+          });
+        });
+      }
+
+      var searchTimer = null;
+      els["search-input"].addEventListener("input", function () {
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(renderSearch, 250);
+      });
+
+      /* ---------------- controls ---------------- */
+
+      document.querySelectorAll("[data-vehicle]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          state.vehicle = btn.getAttribute("data-vehicle");
+          document.querySelectorAll("[data-vehicle]").forEach(function (b) {
+            b.setAttribute("aria-pressed", b === btn ? "true" : "false");
+          });
+          render();
+          renderSearch();
+        });
+      });
+
+      els["btn-refresh"].addEventListener("click", function () { refresh(true); });
+
+      els["btn-locate"].addEventListener("click", function () {
+        if (state.geoFix) {
+          state.mode = "geo";
+          state.centre = { lat: state.geoFix.lat, lng: state.geoFix.lng };
+          state.centreLabel = "";
+          render();
+        } else {
+          state.mode = "geo";
+          startGeolocation(true);
+          render();
+        }
+      });
+
+      /* ---------------- geolocation ---------------- */
+
+      var watchId = null;
+      function onGeoSuccess(pos) {
+        var fix = {
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+          accuracy: pos.coords.accuracy
+        };
+        var moved = !state.geoFix ||
+          haversineM(state.geoFix.lat, state.geoFix.lng, fix.lat, fix.lng) > 30;
+        state.geoFix = fix;
+        state.geoError = "";
+        if (state.mode !== "manual") {
+          state.mode = "geo";
+          state.centre = { lat: fix.lat, lng: fix.lng };
+          if (moved) render();
+          else render(); // keep accuracy text fresh; cheap enough
+        }
+      }
+      function onGeoError(err) {
+        if (state.geoFix) return; // keep last good fix
+        if (err && err.code === 1) {
+          state.geoError = "你未畀定位權限，或者瀏覽器封鎖咗定位。";
+        } else if (err && err.code === 3) {
+          state.geoError = "定位逾時，暫時攞唔到你嘅位置。";
+        } else {
+          state.geoError = "暫時攞唔到你嘅位置（可能訊號弱或者裝置未開定位）。";
+        }
+        if (state.mode !== "manual") render();
+      }
+      function startGeolocation(forceOnce) {
+        if (!("geolocation" in navigator)) {
+          state.geoError = "呢個瀏覽器唔支援定位。";
+          render();
+          return;
+        }
+        var opts = { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 };
+        if (forceOnce) navigator.geolocation.getCurrentPosition(onGeoSuccess, onGeoError, opts);
+        if (watchId === null) {
+          watchId = navigator.geolocation.watchPosition(onGeoSuccess, onGeoError, opts);
+        }
+      }
+
+      /* ---------------- boot + timers ---------------- */
+
+      render();
+      refresh(false);
+      startGeolocation(false);
+
+      setInterval(function () {
+        if (document.visibilityState === "visible") refresh(false);
+        else state.nextRefreshAt = Date.now() + REFRESH_MS;
+      }, REFRESH_MS);
+
+      setInterval(function () {
+        if (!state.nextRefreshAt) { els["countdown-text"].textContent = ""; return; }
+        var remain = Math.max(0, Math.round((state.nextRefreshAt - Date.now()) / 1000));
+        els["countdown-text"].textContent = "每 60 秒自動更新（" + remain + " 秒後）";
+      }, 1000);
+
+      document.addEventListener("visibilitychange", function () {
+        if (document.visibilityState === "visible" &&
+            Date.now() - state.occupancyFetchedAt > REFRESH_MS) {
+          refresh(false);
+        }
+      });
+    </script>
+  </body>
+</html>
